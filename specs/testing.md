@@ -4,7 +4,6 @@
 
 `tests/integration.rs` runs the binary with `assert_cmd`, pipes JSON through stdin, and asserts on stdout.
 
-- Each test unsets `CLAUDE_CODE_AUTO_COMPACT_WINDOW` so the host environment does not leak in
 - Tests that need it set the variable explicitly
 - PLAN.md tests run in isolated temp directories
 
@@ -13,7 +12,7 @@
 | Area           | Cases                                                                                                                                  |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Context        | Percentage and token formatting, rounding, clamping, color thresholds, null usage, output tokens ignored, missing fields, invalid JSON |
-| Context window | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` applied, capped to model window, invalid value shows `err`                                           |
+| Context window | Budget capped at 400k; warning and red use unrounded input-token counts                                                                |
 | Model          | Display name, missing field shows `err`                                                                                                |
 | Effort         | Level rendered as `Thinking:`, missing field shows `n/a`                                                                               |
 | Plan           | Checkbox progress, no checkboxes is 100%, missing file shows `file-not-found`                                                          |

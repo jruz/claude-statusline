@@ -73,11 +73,15 @@ CLI: `woodpecker-settings`. Config: `woodpecker-settings.yaml`. Manages CI secre
 ## Release
 
 - `just release bump <version>` updates Cargo manifests and commits the version bump.
-- Push the bump to `main`; CI handles tagging and publishing.
+- Push the bump to `main`.
+- CI tags and publishes the release.
 - `just release delete <tag>` deletes a published release and its tag.
 
 ## Release Pipeline
 
-1. `.woodpecker/check.yml` runs `just check` and `just test`
-2. `.woodpecker/release.yml` runs `just release publish` when `release.json` is behind the `Cargo.toml` version
-3. `publish` builds Linux and macOS binaries into a draft release, commits `release.json` from the draft assets, then publishes tag `v<VERSION>` on that commit
+1. `just check` runs in `.woodpecker/check.yml`.
+2. `just test` runs in `.woodpecker/check.yml`.
+3. `just release publish` runs in `.woodpecker/release.yml` when `release.json` is behind the version in `Cargo.toml`.
+4. `publish` builds Linux and macOS binaries for a draft release.
+5. `publish` commits `release.json` from the draft assets.
+6. `publish` publishes tag `v<VERSION>` on that commit.

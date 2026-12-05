@@ -5,7 +5,7 @@ Displays context window usage as a progress bar with percentage and tokens used.
 ## Output
 
 ```
-Context: ━━━━━━━━━━  15% (152k)
+Context: ━━━━━━━━━━  38% (152k)
 ```
 
 ## Data Source
@@ -31,9 +31,8 @@ Received via stdin JSON from Claude Code.
 
 - Tokens = `input_tokens + cache_creation_input_tokens + cache_read_input_tokens` (output tokens excluded, matches Claude Code's `/context`)
 - `current_usage: null` (session start, before first message) = 0 tokens
-- Window = `min(CLAUDE_CODE_AUTO_COMPACT_WINDOW, context_window_size)` when the env var is set, else `context_window_size` (mirrors `/context` "Auto-compact window")
+- Budget = `min(400000, context_window_size)`, independent of Claude Code's auto-compaction settings
 - Percentage used = `tokens * 100 / window`, rounded to nearest integer, clamped to 100
-- Invalid or non-unicode `CLAUDE_CODE_AUTO_COMPACT_WINDOW` = error
 - Tokens rounded to nearest unit (`k` or `m`), no decimals
 - Bar and percentage show usage (filled = used), not remaining
 
@@ -59,11 +58,11 @@ enum Error {
 
 ## States
 
-| State       | Condition                                                                                   | View                              |
-| ----------- | ------------------------------------------------------------------------------------------- | --------------------------------- |
-| Loading     | Effect not yet executed (`None`)                                                            | `Context: ...`                    |
-| Available   | `context_window_size` present (`Some(Ok(...))`)                                             | `Context: ━━━━━━━━━━  15% (152k)` |
-| Unavailable | Read, parse, missing field, or invalid `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (`Some(Err(...))`) | `Context: err` (red)              |
+| State       | Condition                                        | View                              |
+| ----------- | ------------------------------------------------ | --------------------------------- |
+| Loading     | Effect not yet executed (`None`)                 | `Context: ...`                    |
+| Available   | `context_window_size` present (`Some(Ok(...))`)  | `Context: ━━━━━━━━━━  38% (152k)` |
+| Unavailable | Read, parse, or missing field (`Some(Err(...))`) | `Context: err` (red)              |
 
 ## Error Handling
 
@@ -95,15 +94,15 @@ Data arrives via `StdinReceived` message. No caching or background refresh neede
 
 ## Bar Colors
 
-Bar color based on percentage. Text uses default color.
+Bar color uses the unrounded input-token share. Text uses default color.
 
-| Range  | Color  |
-| ------ | ------ |
-| 0-31%  | Green  |
-| 32-74% | Yellow |
-| 75%+   | Red    |
+| Range            | Color  |
+| ---------------- | ------ |
+| Below 50%        | Green  |
+| 50% to below 75% | Yellow |
+| 75% or more      | Red    |
 
-Rationale (400k window): quality is near full up to ~128k, declines gradually to ~300k, auto-compact fires at ~367k. Opus 5 holds 91.3% on 8-needle MRCR at 128K but averages 45.7% across 1M.
+On a 400k budget, yellow starts at 200,000 input tokens and red starts at 300,000. The status line does not stop Claude Code.
 
 ## File Structure
 

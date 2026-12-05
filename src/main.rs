@@ -1,7 +1,6 @@
 mod commands;
 mod components;
 mod effect;
-mod env;
 mod model;
 mod shared;
 mod utils;
@@ -53,8 +52,7 @@ fn main() -> color_eyre::Result<()> {
         }
         _ => {
             let channel = parse_channel(&args)?;
-            let compact_window = env::compact_window();
-            let (mut model, mut effects) = init(channel, compact_window);
+            let (mut model, mut effects) = init(channel);
             while let Some(effect) = effects.pop() {
                 if let Some(msg) = execute(&effect, debug) {
                     let (new_model, new_effects) = update(model, msg);

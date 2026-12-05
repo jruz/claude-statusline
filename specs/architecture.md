@@ -31,7 +31,6 @@ Each component's data is wrapped in `Option<Result<T, Error>>`. `None` means not
 Model {
     channel: version::Channel,
     claude: Option<Result<String, claude_model::Error>>,
-    compact_window: Result<Option<NonZeroU64>, env::Error>,
     context: Option<Result<context::Context, context::Error>>,
     effort: Option<Result<Option<String>, effort::Error>>,
     plan: Option<Result<plan::Progress, plan::Error>>,
@@ -44,10 +43,9 @@ Component types are defined in each component spec.
 
 ## Init
 
-`init(channel, compact_window)` returns the initial model and startup effects.
+`init(channel)` returns the initial model and startup effects.
 
 - `channel` comes from `--channel`, `stable` when omitted
-- `compact_window` comes from `CLAUDE_CODE_AUTO_COMPACT_WINDOW`
 - All component fields start as `None`
 
 Startup effects:
@@ -104,7 +102,7 @@ Effect {
 ## Main Flow
 
 ```
-1. init(channel, compact_window)  → (model, startup effects)
+1. init(channel)  → (model, startup effects)
 2. Pop and execute effects until the stack is empty
 3. Feed each returned Msg to update, push its effects onto the stack
 4. Render model to stdout
@@ -159,9 +157,8 @@ Column widths using `unicode-width` for proper display width handling:
 
 ## Environment Variables
 
-| Variable                          | Description                                                   |
-| --------------------------------- | ------------------------------------------------------------- |
-| `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | Caps the context window, see [context](components/context.md) |
+| Variable | Description |
+| -------- | ----------- |
 
 ## File Structure
 

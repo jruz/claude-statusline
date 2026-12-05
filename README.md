@@ -85,13 +85,13 @@ Add to `~/.claude/settings.json`:
 
 ### Data Sources
 
-| Component | Source                                                                                                                                                      |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Context   | `context_window.current_usage` (input + cache tokens) and `context_window.context_window_size` from stdin JSON, capped by `CLAUDE_CODE_AUTO_COMPACT_WINDOW` |
-| Model     | `model.display_name` from stdin JSON                                                                                                                        |
-| Version   | `claude --version` + npm registry for update check                                                                                                          |
-| PLAN.md   | Counts `- [x]` and `- [ ]` checkboxes in `./PLAN.md`                                                                                                        |
-| 5h/7d     | Anthropic API (`/api/oauth/usage`) via background fetch                                                                                                     |
+| Component | Source                                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Context   | `context_window.current_usage` (input + cache tokens) and `context_window.context_window_size` from stdin JSON, capped at 400k |
+| Model     | `model.display_name` from stdin JSON                                                                                           |
+| Version   | `claude --version` + npm registry for update check                                                                             |
+| PLAN.md   | Counts `- [x]` and `- [ ]` checkboxes in `./PLAN.md`                                                                           |
+| 5h/7d     | Anthropic API (`/api/oauth/usage`) via background fetch                                                                        |
 
 Claude Code pipes session JSON to stdin when invoking the statusline command.
 

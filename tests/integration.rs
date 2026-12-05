@@ -5,9 +5,7 @@ mod tests {
     use super::*;
 
     fn statusline() -> assert_cmd::Command {
-        let mut cmd = assert_cmd::Command::new(assert_cmd::cargo::cargo_bin!("claude-statusline"));
-        cmd.env_remove("CLAUDE_CODE_AUTO_COMPACT_WINDOW");
-        cmd
+        assert_cmd::Command::new(assert_cmd::cargo::cargo_bin!("claude-statusline"))
     }
 
     fn context_stdin(size: u64, tokens: u64) -> String {
@@ -18,7 +16,7 @@ mod tests {
 
     #[test]
     fn context_displays_percentage_and_tokens() {
-        let has_text = predicate::str::contains("  15% (152k)");
+        let has_text = predicate::str::contains("  38% (152k)");
         let mut cmd = statusline();
         cmd.write_stdin(r#"{"context_window":{"context_window_size":1000000,"current_usage":{"input_tokens":2000,"cache_creation_input_tokens":50000,"cache_read_input_tokens":100000,"output_tokens":5000}}}"#)
             .assert()
@@ -67,63 +65,43 @@ mod tests {
     }
 
     #[test]
-    fn context_color_green_below_32() {
-        let has_green = predicate::str::contains("\x1b[32m");
+    fn context_color_green_below_50() {
+        let has_green = predicate::str::contains("Context: \x1b[32m");
         let mut cmd = statusline();
-        let stdin = context_stdin(200_000, 62_000);
+        let stdin = context_stdin(500_000, 199_999);
         cmd.write_stdin(stdin).assert().success().stdout(has_green);
     }
 
     #[test]
-    fn context_color_yellow_at_32() {
-        let has_yellow = predicate::str::contains("\x1b[33m");
+    fn context_color_yellow_at_50() {
+        let has_yellow = predicate::str::contains("Context: \x1b[33m");
         let mut cmd = statusline();
-        let stdin = context_stdin(200_000, 64_000);
+        let stdin = context_stdin(500_000, 200_000);
         cmd.write_stdin(stdin).assert().success().stdout(has_yellow);
     }
 
     #[test]
     fn context_color_red_at_75() {
-        let has_red = predicate::str::contains("\x1b[31m");
+        let has_red = predicate::str::contains("Context: \x1b[31m\u{2501}");
         let mut cmd = statusline();
-        let stdin = context_stdin(200_000, 150_000);
+        let stdin = context_stdin(500_000, 300_000);
         cmd.write_stdin(stdin).assert().success().stdout(has_red);
     }
 
     #[test]
-    fn context_uses_compact_window_env() {
+    fn context_caps_model_window_at_400k() {
         let has_text = predicate::str::contains("  11% (44k)");
         let mut cmd = statusline();
         let stdin = context_stdin(1_000_000, 44_000);
-        cmd.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "400000")
-            .write_stdin(stdin)
-            .assert()
-            .success()
-            .stdout(has_text);
+        cmd.write_stdin(stdin).assert().success().stdout(has_text);
     }
 
     #[test]
-    fn context_caps_compact_window_to_model_window() {
-        let has_text = predicate::str::contains("  50% (100k)");
+    fn context_color_stays_yellow_just_below_75() {
+        let has_yellow = predicate::str::contains("Context: \x1b[33m");
         let mut cmd = statusline();
-        let stdin = context_stdin(200_000, 100_000);
-        cmd.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "400000")
-            .write_stdin(stdin)
-            .assert()
-            .success()
-            .stdout(has_text);
-    }
-
-    #[test]
-    fn context_invalid_compact_window_shows_err() {
-        let has_err = predicate::str::contains("Context: \x1b[31merr");
-        let mut cmd = statusline();
-        let stdin = context_stdin(1_000_000, 44_000);
-        cmd.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "400k")
-            .write_stdin(stdin)
-            .assert()
-            .success()
-            .stdout(has_err);
+        let stdin = context_stdin(500_000, 299_999);
+        cmd.write_stdin(stdin).assert().success().stdout(has_yellow);
     }
 
     #[test]
