@@ -10,7 +10,7 @@ color-eyre = "=0.6.5"
 console = "=0.16.6"
 dirs = "=7.0.0"
 num-traits = "=0.2.19"
-owo-colors = "=4.4.1"
+owo-colors = "=4.4.2"
 reqwest = { version = "=0.13.5", default-features = false, features = [
   "blocking",
   "http2",
