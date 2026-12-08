@@ -25,6 +25,7 @@ install:
 
 test:
     just rust::test
+    just nushell::test
 
 run *ARGS='':
     just rust::run {{ ARGS }}
@@ -61,3 +62,5 @@ readme-screenshot:
 [positional-arguments]
 release +ARGS:
     nu scripts/release.nu "$@"
+
+mod nushell '.just/nushell.just'
