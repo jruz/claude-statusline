@@ -81,6 +81,7 @@ missing_inline_in_public_items = "allow"
 rest_pattern_accessible_field = "allow"
 print_stdout = "allow"
 tests_outside_test_module = "allow"
+missing_trait_methods = "allow"
 
 [profile.release]
 codegen-units = 1
