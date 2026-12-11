@@ -7,7 +7,7 @@ license = "EUPL-1.2+"
 [dependencies]
 chrono = { version = "=0.4.45", features = ["serde"] }
 color-eyre = "=0.6.5"
-console = "=0.16.6"
+console = "=0.16.7"
 dirs = "=7.0.0"
 num-traits = "=0.2.19"
 owo-colors = "=4.4.2"
