@@ -1,8 +1,7 @@
 use chrono::{DateTime, Utc};
 use num_traits::ToPrimitive as _;
 use owo_colors::OwoColorize as _;
-use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use serde::Deserialize;
 
 use crate::shared::logging;
 use crate::shared::progress_bar;
@@ -10,94 +9,73 @@ use crate::shared::progress_bar;
 const THRESHOLD_RED: u8 = 20;
 const THRESHOLD_YELLOW: u8 = 40;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Usage {
-    pub five_hour: Result<Window, Error>,
-    pub seven_day: Result<Window, Error>,
+    pub five_hour: Option<Window>,
+    pub seven_day: Option<Window>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct Window {
     pub resets_at: Option<DateTime<Utc>>,
-    pub utilization: f64,
+    pub used_percentage: f64,
 }
 
-#[derive(Debug, Clone, thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("cache parse: {0}")]
-    CacheParse(String),
-
-    #[error("cache read: {0}")]
-    CacheRead(String),
-
-    #[error("expired at {0}")]
-    Expired(DateTime<Utc>),
-
-    #[error("invalid utilization: {0}")]
+    #[error("invalid used_percentage: {0}")]
     InvalidUtilization(f64),
+
+    #[error("Failed to parse JSON")]
+    ParseJson(#[source] serde_json::Error),
+
+    #[error("Failed to read stdin")]
+    ReadStdin(#[source] std::io::Error),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Cached {
-    pub fetched_at: DateTime<Utc>,
-    pub response: Response,
+#[derive(Debug, Deserialize)]
+struct StdinJson {
+    rate_limits: Option<RateLimitsJson>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Response {
-    pub five_hour: Window,
-    pub seven_day: Window,
+#[derive(Debug, Deserialize)]
+struct RateLimitsJson {
+    five_hour: Option<WindowJson>,
+    seven_day: Option<WindowJson>,
 }
 
-pub fn cache_path() -> Option<PathBuf> {
-    dirs::home_dir().map(|dir| {
-        dir.join(".cache")
-            .join("claude-statusline")
-            .join("usage.json")
-    })
+#[derive(Debug, Clone, Copy, Deserialize)]
+struct WindowJson {
+    resets_at: Option<f64>,
+    used_percentage: Option<f64>,
 }
 
-pub fn lock_path() -> Option<PathBuf> {
-    dirs::home_dir().map(|dir| {
-        dir.join(".cache")
-            .join("claude-statusline")
-            .join("usage.lock")
-    })
-}
-
-pub fn parse_cache(content: &str) -> Result<Usage, Error> {
-    let cached: Cached = serde_json::from_str(content).map_err(|err| {
-        let msg = err.to_string();
-        Error::CacheParse(msg)
-    })?;
-
+pub fn parse(result: Result<String, std::io::Error>) -> Result<Usage, Error> {
+    let input = result.map_err(Error::ReadStdin)?;
+    let parsed: StdinJson = serde_json::from_str(&input).map_err(Error::ParseJson)?;
+    let Some(limits) = parsed.rate_limits else {
+        let empty = Usage::default();
+        return Ok(empty);
+    };
     Ok(Usage {
-        five_hour: reject_expired(cached.response.five_hour),
-        seven_day: reject_expired(cached.response.seven_day),
+        five_hour: limits.five_hour.and_then(to_window),
+        seven_day: limits.seven_day.and_then(to_window),
     })
 }
 
-fn reject_expired(window: Window) -> Result<Window, Error> {
-    let Some(resets_at) = window.resets_at else {
-        return Ok(window);
-    };
-    if resets_at <= Utc::now() {
-        let expired = Error::Expired(resets_at);
-        return Err(expired);
+fn to_window(json: WindowJson) -> Option<Window> {
+    let used_percentage = json.used_percentage?;
+    let resets_at = json
+        .resets_at
+        .and_then(|secs| secs.to_i64())
+        .and_then(|secs| DateTime::from_timestamp(secs, 0));
+    if resets_at.is_some_and(|time| time <= Utc::now()) {
+        return None;
     }
-    Ok(window)
-}
-
-pub fn is_cache_stale(content: &str) -> bool {
-    let cached = match serde_json::from_str::<Cached>(content) {
-        Ok(data) => data,
-        Err(err) => {
-            logging::log_error("usage", &format!("cache parse error: {err}"));
-            return true;
-        }
-    };
-    let age = Utc::now().signed_duration_since(cached.fetched_at);
-    age.num_seconds() >= 60
+    Some(Window {
+        resets_at,
+        used_percentage,
+    })
 }
 
 fn time_until_reset(
@@ -135,8 +113,8 @@ pub fn render(usage: Option<&Result<Usage, Error>>) -> String {
     match usage {
         Some(Ok(data)) => format!(
             "{}\n{}",
-            render_window("5h", chrono::Duration::hours(5), &data.five_hour),
-            render_window("7d", chrono::Duration::days(7), &data.seven_day)
+            render_window("5h", chrono::Duration::hours(5), data.five_hour.as_ref()),
+            render_window("7d", chrono::Duration::days(7), data.seven_day.as_ref())
         ),
         Some(Err(_err)) => {
             format!("5h: {}\n7d: {}", "err".red(), "err".red())
@@ -146,9 +124,9 @@ pub fn render(usage: Option<&Result<Usage, Error>>) -> String {
 }
 
 fn remaining_percentage(window: &Window) -> Result<u8, Error> {
-    let invalid = Error::InvalidUtilization(window.utilization);
+    let invalid = Error::InvalidUtilization(window.used_percentage);
     let used = window
-        .utilization
+        .used_percentage
         .clamp(0.0, 100.0)
         .round()
         .to_u8()
@@ -178,17 +156,14 @@ fn render_bar(label: &str, length: chrono::Duration, window: &Window) -> Result<
     ))
 }
 
-fn render_window(label: &str, length: chrono::Duration, window: &Result<Window, Error>) -> String {
-    match window
-        .as_ref()
-        .map_err(Clone::clone)
-        .and_then(|data| render_bar(label, length, data))
-    {
+fn render_window(label: &str, length: chrono::Duration, window: Option<&Window>) -> String {
+    let Some(data) = window else {
+        return format!("{label}: {}", "n/a".dimmed());
+    };
+    match render_bar(label, length, data) {
         Ok(line) => line,
         Err(err) => {
-            if !matches!(err, Error::Expired(_)) {
-                logging::log_error("usage", &format!("{label} render: {err}"));
-            }
+            logging::log_error("usage", &format!("{label} render: {err}"));
             format!("{label}: {}", "err".red())
         }
     }
@@ -197,6 +172,21 @@ fn render_window(label: &str, length: chrono::Duration, window: &Result<Window, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn stdin_json(five_hour_resets_at: i64, seven_day_resets_at: i64) -> String {
+        format!(
+            r#"{{"rate_limits": {{
+                "five_hour": {{ "used_percentage": 40.0, "resets_at": {five_hour_resets_at} }},
+                "seven_day": {{ "used_percentage": 60.0, "resets_at": {seven_day_resets_at} }}
+            }}}}"#
+        )
+    }
+
+    fn parse_str(input: &str) -> Result<Usage, Error> {
+        let owned = input.to_string();
+        let result = Ok(owned);
+        parse(result)
+    }
 
     #[test]
     fn format_duration_minutes() {
@@ -216,71 +206,51 @@ mod tests {
         assert_eq!(format_duration(duration), "3d 12h");
     }
 
-    fn cache_json(
-        five_hour_resets_at: DateTime<Utc>,
-        seven_day_resets_at: DateTime<Utc>,
-    ) -> String {
-        format!(
-            r#"{{
-            "fetched_at": "{}",
-            "response": {{
-                "five_hour": {{ "utilization": 40.0, "resets_at": "{}" }},
-                "seven_day": {{ "utilization": 60.0, "resets_at": "{}" }}
-            }}
-        }}"#,
-            Utc::now().to_rfc3339(),
-            five_hour_resets_at.to_rfc3339(),
-            seven_day_resets_at.to_rfc3339()
-        )
+    #[test]
+    fn parse_reads_both_windows() {
+        let now = Utc::now().timestamp();
+        let json = stdin_json(now + 3 * 3600, now + 5 * 86400);
+
+        let usage = parse_str(&json).expect("parse should succeed");
+        let five_hour = usage.five_hour.expect("five_hour should be present");
+        let seven_day = usage.seven_day.expect("seven_day should be present");
+        assert_eq!(five_hour.used_percentage.to_i64(), Some(40));
+        assert_eq!(seven_day.used_percentage.to_i64(), Some(60));
     }
 
     #[test]
-    fn parse_cache_valid() {
-        let json = cache_json(
-            Utc::now() + chrono::Duration::hours(3),
-            Utc::now() + chrono::Duration::days(5),
-        );
+    fn parse_drops_expired_window() {
+        let now = Utc::now().timestamp();
+        let json = stdin_json(now - 3600, now + 5 * 86400);
 
-        let usage = parse_cache(&json).expect("parse should succeed");
-        usage.five_hour.expect("five_hour should be ok");
-        usage.seven_day.expect("seven_day should be ok");
+        let usage = parse_str(&json).expect("parse should succeed");
+        assert!(usage.five_hour.is_none());
+        assert!(usage.seven_day.is_some());
     }
 
     #[test]
-    fn parse_cache_rejects_expired_window() {
-        let json = cache_json(
-            Utc::now() - chrono::Duration::hours(1),
-            Utc::now() + chrono::Duration::days(5),
-        );
+    fn parse_without_rate_limits_has_no_windows() {
+        let usage = parse_str("{}").expect("parse should succeed");
+        assert!(usage.five_hour.is_none());
+        assert!(usage.seven_day.is_none());
+    }
 
-        let usage = parse_cache(&json).expect("parse should succeed");
-        assert!(matches!(usage.five_hour, Err(Error::Expired(_))));
-        usage.seven_day.expect("seven_day should be ok");
+    #[test]
+    fn render_missing_windows_shows_na() {
+        let usage = parse_str("{}");
+        let usage_ref = Some(&usage);
+        let output = render(usage_ref);
+        assert!(output.contains("5h: \x1b[2mn/a"));
+        assert!(output.contains("7d: \x1b[2mn/a"));
     }
 
     #[test]
     fn render_window_without_reset_shows_full_length() {
-        let json = r#"{
-            "fetched_at": "2026-04-29T17:33:41Z",
-            "response": {
-                "five_hour": { "utilization": 0.0, "resets_at": null },
-                "seven_day": { "utilization": 60.0, "resets_at": "2099-05-05T18:00:00Z" }
-            }
-        }"#;
+        let json = r#"{"rate_limits": {"five_hour": {"used_percentage": 0}}}"#;
 
-        let usage = parse_cache(json);
+        let usage = parse_str(json);
         let usage_ref = Some(&usage);
         let output = render(usage_ref);
         assert!(output.contains("100% (5h 0m)"));
-    }
-
-    #[test]
-    fn parse_api_response_matches_fixture() {
-        let api_response = include_str!("../../tests/fixtures/usage_api_response.json");
-        let response: Response =
-            serde_json::from_str(api_response).expect("fixture should parse as Response");
-
-        assert_eq!(response.five_hour.utilization.to_i64(), Some(95));
-        assert_eq!(response.seven_day.utilization.to_i64(), Some(13));
     }
 }

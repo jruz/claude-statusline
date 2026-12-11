@@ -43,7 +43,12 @@ worktree-remove NAME:
 
 demo:
     #!/usr/bin/env nu
+    let now = (date now | into int) // 1_000_000_000
     (open tests/fixtures/demo_stdin.json
+        | upsert rate_limits {
+            five_hour: {used_percentage: 35.0, resets_at: ($now + 9000)}
+            seven_day: {used_percentage: 18.0, resets_at: ($now + 367200)}
+        }
         | to json --raw
         | ^just rust::run)
 

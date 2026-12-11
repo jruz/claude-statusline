@@ -34,7 +34,6 @@ pub fn init(channel: version::Channel) -> (Model, Vec<Effect>) {
             Effect::ReadFile {
                 path: std::path::PathBuf::from("PLAN.md"),
             },
-            Effect::ReadUsageCache,
             Effect::ReadVersion,
             Effect::ReadVersionCache,
         ],
@@ -43,7 +42,6 @@ pub fn init(channel: version::Channel) -> (Model, Vec<Effect>) {
 
 pub fn update(model: Model, msg: Msg) -> (Model, Vec<Effect>) {
     match msg {
-        Msg::CacheLoaded(result) => handle_cache_loaded(model, result),
         Msg::PlanLoaded(result) => handle_plan_loaded(model, result),
         Msg::StdinReceived(result) => handle_stdin_received(model, result),
         Msg::VersionCacheLoaded(result) => handle_version_cache_loaded(model, result),
@@ -103,6 +101,15 @@ fn handle_stdin_received(
         });
     }
 
+    let stdin_for_usage = clone_stdin(&result);
+    let usage_result = usage::parse(stdin_for_usage);
+    if let Err(err) = &usage_result {
+        effects.push(Effect::LogError {
+            module: "usage".to_owned(),
+            error: format!("{err} | input: {input_for_log}"),
+        });
+    }
+
     let context_result = context::parse(result);
     if let Err(err) = &context_result {
         effects.push(Effect::LogError {
@@ -116,6 +123,7 @@ fn handle_stdin_received(
             claude: Some(claude_model_result),
             context: Some(context_result),
             effort: Some(effort_result),
+            usage: Some(usage_result),
             ..model
         },
         effects,
@@ -135,49 +143,6 @@ fn clone_stdin(result: &Result<String, std::io::Error>) -> Result<String, std::i
             Err(cloned)
         }
     }
-}
-
-fn handle_cache_loaded(
-    model: Model,
-    result: Result<String, std::io::Error>,
-) -> (Model, Vec<Effect>) {
-    let mut effects = vec![];
-
-    let usage_result = match result {
-        Ok(content) => {
-            if usage::is_cache_stale(&content) {
-                effects.push(Effect::SpawnBackgroundRefresh);
-            }
-            usage::parse_cache(&content)
-        }
-        Err(err) => {
-            effects.push(Effect::SpawnBackgroundRefresh);
-            if err.kind() != std::io::ErrorKind::NotFound {
-                effects.push(Effect::LogError {
-                    module: "usage".to_owned(),
-                    error: format!("cache read: {err}"),
-                });
-            }
-            let msg = err.to_string();
-            let cache_err = usage::Error::CacheRead(msg);
-            Err(cache_err)
-        }
-    };
-
-    if let Err(usage::Error::CacheParse(parse_err)) = &usage_result {
-        effects.push(Effect::LogError {
-            module: "usage".to_owned(),
-            error: format!("cache parse: {parse_err}"),
-        });
-    }
-
-    (
-        Model {
-            usage: Some(usage_result),
-            ..model
-        },
-        effects,
-    )
 }
 
 fn handle_version_loaded(

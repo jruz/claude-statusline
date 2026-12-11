@@ -231,38 +231,6 @@ mod tests {
     }
 
     #[test]
-    fn usage_shows_err_when_no_cache() {
-        let has_five_hour = predicate::str::contains("5h:");
-        let has_seven_day = predicate::str::contains("7d:");
-        let mut cmd = statusline();
-        cmd.write_stdin("{}")
-            .assert()
-            .success()
-            .stdout(has_five_hour)
-            .stdout(has_seven_day);
-    }
-
-    #[test]
-    fn usage_refresh_skips_while_lock_is_held() {
-        let home = tempfile::tempdir().expect("failed to create temp home");
-        let cache_dir = home.path().join(".cache").join("claude-statusline");
-        std::fs::create_dir_all(&cache_dir).expect("failed to create cache dir");
-        let lock_path = cache_dir.join("usage.lock");
-        std::fs::write(&lock_path, "").expect("failed to write lock");
-
-        let home_path = home.path();
-        let mut cmd = statusline();
-        cmd.env("HOME", home_path)
-            .arg("--refresh-usage")
-            .assert()
-            .success();
-
-        assert!(lock_path.exists());
-        assert!(!cache_dir.join("error.log").exists());
-        assert!(!cache_dir.join("usage.json").exists());
-    }
-
-    #[test]
     fn version_refresh_skips_while_lock_is_held() {
         let home = tempfile::tempdir().expect("failed to create temp home");
         let cache_dir = home.path().join(".cache").join("claude-statusline");
@@ -308,72 +276,35 @@ mod tests {
     }
 
     #[test]
-    fn usage_expired_cache_renders_err_without_logging() {
+    fn usage_renders_rate_limits_from_stdin() {
         let home = tempfile::tempdir().expect("failed to create temp home");
-        let cache_dir = home.path().join(".cache").join("claude-statusline");
-        std::fs::create_dir_all(&cache_dir).expect("failed to create cache dir");
-        let cache_path = cache_dir.join("usage.json");
-        std::fs::write(
-            cache_path,
-            r#"{
-                "fetched_at": "2026-04-29T17:33:41Z",
-                "response": {
-                    "five_hour": { "utilization": 40.0, "resets_at": "2026-04-29T19:30:00Z" },
-                    "seven_day": { "utilization": 60.0, "resets_at": "2026-05-05T18:00:00Z" }
-                }
-            }"#,
-        )
-        .expect("failed to write usage cache");
-        let lock_path = cache_dir.join("usage.lock");
-        std::fs::write(lock_path, "").expect("failed to write lock");
-
-        let has_five_hour_err = predicate::str::contains("5h: \x1b[31merr");
-        let has_seven_day_err = predicate::str::contains("7d: \x1b[31merr");
+        let stdin = r#"{"rate_limits":{"five_hour":{"used_percentage":22,"resets_at":4102444800},"seven_day":{"used_percentage":64.6,"resets_at":4102444800}}}"#;
+        let has_five_hour = predicate::str::contains("78% (");
+        let has_seven_day = predicate::str::contains("35% (");
         let home_path = home.path();
         let mut cmd = statusline();
         cmd.env("HOME", home_path)
             .current_dir(home_path)
-            .write_stdin("{}")
+            .write_stdin(stdin)
             .assert()
             .success()
-            .stdout(has_five_hour_err)
-            .stdout(has_seven_day_err);
+            .stdout(has_five_hour)
+            .stdout(has_seven_day);
 
-        let log_path = cache_dir.join("error.log");
-        let log = std::fs::read_to_string(log_path).expect("log should exist");
-        assert!(!log.contains("expired"));
+        let cache_dir = home_path.join(".cache").join("claude-statusline");
+        assert!(!cache_dir.join("usage.json").exists());
+        assert!(!cache_dir.join("usage.lock").exists());
     }
 
     #[test]
-    fn usage_window_without_reset_renders_full_length() {
-        let home = tempfile::tempdir().expect("failed to create temp home");
-        let cache_dir = home.path().join(".cache").join("claude-statusline");
-        std::fs::create_dir_all(&cache_dir).expect("failed to create cache dir");
-        let cache_path = cache_dir.join("usage.json");
-        std::fs::write(
-            cache_path,
-            r#"{
-                "fetched_at": "2026-04-29T17:33:41Z",
-                "response": {
-                    "five_hour": { "utilization": 0.0, "resets_at": null },
-                    "seven_day": { "utilization": 60.0, "resets_at": "2099-05-05T18:00:00Z" }
-                }
-            }"#,
-        )
-        .expect("failed to write usage cache");
-        let lock_path = cache_dir.join("usage.lock");
-        std::fs::write(lock_path, "").expect("failed to write lock");
-
-        let has_five_hour_full = predicate::str::contains("100% (5h 0m)");
-        let has_seven_day = predicate::str::contains("40% (");
-        let home_path = home.path();
+    fn usage_without_rate_limits_shows_na() {
+        let has_five_hour = predicate::str::contains("5h: \x1b[2mn/a");
+        let has_seven_day = predicate::str::contains("7d: \x1b[2mn/a");
         let mut cmd = statusline();
-        cmd.env("HOME", home_path)
-            .current_dir(home_path)
-            .write_stdin("{}")
+        cmd.write_stdin("{}")
             .assert()
             .success()
-            .stdout(has_five_hour_full)
+            .stdout(has_five_hour)
             .stdout(has_seven_day);
     }
 

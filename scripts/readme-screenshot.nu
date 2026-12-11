@@ -12,6 +12,11 @@ def iso [time: datetime]: nothing -> string {
 }
 
 
+def epoch [time: datetime]: nothing -> int {
+    $time | into int | $in // 1_000_000_000
+}
+
+
 def host-os []: nothing -> string {
     if $nu.os-info.name == macos { 'apple-darwin' } else { 'unknown-linux-musl' }
 }
@@ -32,15 +37,6 @@ def write-fake-home [home: path]: nothing -> nothing {
     ({fetched_at: (iso $now), latest_version: $LATEST_VERSION}
         | to json
         | save ($cache_dir | path join version.json))
-    ({
-        fetched_at: (iso $now)
-        response: {
-            five_hour: {utilization: 35.0, resets_at: (iso ($now + 2hr + 30min))}
-            seven_day: {utilization: 18.0, resets_at: (iso ($now + 4day + 6hr))}
-        }
-    }
-        | to json
-        | save ($cache_dir | path join usage.json))
     $"#!/bin/sh\necho '($CURRENT_VERSION) \(Claude Code\)'\n" | save $claude
     ^chmod 755 $claude
 }
@@ -51,7 +47,13 @@ def run-statusline [home: path]: nothing -> string {
     let bin_dir = $home | path join bin
     with-env {HOME: $home, PATH: ($env.PATH | prepend $bin_dir)} {
         cd $FIXTURES_DIR
-        let stdin = open --raw demo_stdin.json
+        let now = date now
+        let stdin = (open demo_stdin.json
+            | upsert rate_limits {
+                five_hour: {used_percentage: 35.0, resets_at: (epoch ($now + 2hr + 30min))}
+                seven_day: {used_percentage: 18.0, resets_at: (epoch ($now + 4day + 6hr))}
+            }
+            | to json --raw)
         $stdin | ^$binary
     }
 }

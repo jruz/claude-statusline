@@ -91,27 +91,21 @@ Add to `~/.claude/settings.json`:
 | Model     | `model.display_name` from stdin JSON                                                                                           |
 | Version   | `claude --version` + npm registry for update check                                                                             |
 | PLAN.md   | Counts `- [x]` and `- [ ]` checkboxes in `./PLAN.md`                                                                           |
-| 5h/7d     | Anthropic API (`/api/oauth/usage`) via background fetch                                                                        |
+| 5h/7d     | `rate_limits.five_hour` and `rate_limits.seven_day` from stdin JSON (`n/a` until the first API response)                       |
 
 Claude Code pipes session JSON to stdin when invoking the statusline command.
 
-### Credentials
-
-OAuth token is read from `~/.claude/.credentials.json` (Linux), with macOS Keychain as fallback.
-
 ### Cache
 
-Data is fetched in the background and cached at:
+The latest version is fetched in the background and cached at:
 
 ```
-~/.cache/claude-statusline/usage.json    # API usage, 60s TTL
 ~/.cache/claude-statusline/version.json  # Latest version, 1h TTL
 ```
 
-Lock files prevent concurrent fetches:
+A lock file prevents concurrent fetches:
 
 ```
-~/.cache/claude-statusline/usage.lock
 ~/.cache/claude-statusline/version.lock
 ```
 
