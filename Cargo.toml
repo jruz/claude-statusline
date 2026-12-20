@@ -5,7 +5,7 @@ edition = "2024"
 license = "EUPL-1.2+"
 
 [dependencies]
-chrono = { version = "=0.4.45", features = ["serde"] }
+chrono = { version = "=0.4.46", features = ["serde"] }
 color-eyre = "=0.6.5"
 console = "=0.16.8"
 dirs = "=7.0.0"
