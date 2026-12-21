@@ -4,7 +4,7 @@ const CURRENT_VERSION = '2.1.280'
 const LATEST_VERSION = '2.1.285'
 const FIXTURES_DIR = 'tests/fixtures'
 const OUTPUT = 'screenshot.png'
-const ZERO_WIDTH_SPACE = "\u{200B}"
+const SPACER = "\u{2800}"
 
 
 def iso [time: datetime]: nothing -> string {
@@ -61,7 +61,7 @@ def run-statusline [home: path]: nothing -> string {
 
 def clean-output []: string -> string {
     (lines
-        | where $it != $ZERO_WIDTH_SPACE
+        | where $it != $SPACER
         | str join (char newline)
         | str replace --all (ansi default) (ansi reset)
         | str trim)

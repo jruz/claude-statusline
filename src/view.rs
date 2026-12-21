@@ -11,6 +11,7 @@ const COL1_WIDTH: usize = 35;
 const COL2_WIDTH: usize = 22;
 const LOADING_5H: &str = "5h: ...";
 const LOADING_7D: &str = "7d: ...";
+const SPACER: &str = "\u{2800}";
 
 pub fn render(model: &Model) -> String {
     let context_ref = model.context.as_ref();
@@ -41,7 +42,7 @@ pub fn render(model: &Model) -> String {
 
     let line3 = version_text;
 
-    format!("{line1}\n{line2}\n{line3}\n\u{200B}")
+    format!("{line1}\n{line2}\n{line3}\n{SPACER}")
 }
 
 fn parse_usage_lines(model: &Model) -> (String, String) {
